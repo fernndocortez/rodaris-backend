@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Confirmación de Pago de Alquiler</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Open Sans", "Helvetica Neue", sans-serif;
+      background-color: #ffffff;
+      color: #333333;
+      margin: 0;
+      padding: 0;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 24px 16px;
+      background-color: #ffffff;
+    }
+    .logo {
+      display: block;
+      margin: 0 auto 20px;
+      width: 90px;
+    }
+    .title {
+      text-align: center;
+      font-size: 20px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .message {
+      text-align: center;
+      font-size: 14px;
+      margin-bottom: 24px;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #ddd;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .section-title {
+      font-weight: 600;
+      margin: 16px 0 8px;
+      border-bottom: 1px solid #eee;
+      padding-bottom: 4px;
+    }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      margin: 6px 0;
+    }
+    .label {
+      font-weight: 600;
+    }
+    .amount-box {
+      background-color: #e8f7f3;
+      padding: 12px;
+      border-radius: 8px;
+      text-align: center;
+      margin-top: 20px;
+    }
+    .amount {
+      font-size: 22px;
+      font-weight: 600;
+      color: #2ebd8f;
+      margin: 4px 0;
+    }
+    .button {
+      display: inline-block;
+      margin-top: 24px;
+      background-color: #c6ff00;
+      color: #000;
+      text-decoration: none;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .footer {
+      text-align: center;
+      font-size: 11px;
+      color: #888;
+      margin-top: 30px;
+    }
+    .social-icons {
+      margin-top: 16px;
+      text-align: center;
+    }
+    .social-icons img {
+      width: 18px;
+      margin: 0 5px;
+      vertical-align: middle;
+    }
+    .links {
+      text-align: center;
+      margin-top: 12px;
+      font-size: 12px;
+    }
+    .links a {
+      margin: 0 6px;
+      text-decoration: none;
+      color: #0088cc;
+    }
+    .dashboard {
+        color: #000;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <img src="https://res.cloudinary.com/deuzrgwjl/image/upload/v1752715898/logo_l8r3rn.png" alt="Logo Payly" class="logo" />
+    
+    <h2 class="title">¡Tu pago de alquiler ha sido confirmado!</h2>
+    <p class="message">Gracias por confiar en Payly. Tu pago se ha procesado exitosamente. Nos alegra ayudarte a simplificar tu vida financiera.</p>
+
+    <div class="card">
+      <div class="section-title">Datos del Inmueble</div>
+      <div class="row"><span class="label">Nombre del Inmueble:</span><span>Departamento A1</span></div>
+      <div class="row"><span class="label">Dirección:</span><span>Av. El Sol 123, Lima</span></div>
+      <div class="row"><span class="label">Monto mensual:</span><span><strong>S/ 1,500.00</strong></span></div>
+
+      <div class="section-title">Datos del Propietario</div>
+      <div class="row"><span class="label">Nombre:</span><span>Juan Pérez</span></div>
+      <div class="row"><span class="label">Banco:</span><span>BCP</span></div>
+      <div class="row"><span class="label">Cuenta:</span><span>123-4567890123</span></div>
+      <div class="row"><span class="label">CCI:</span><span>002-12345678901234567</span></div>
+      <div class="row"><span class="label">Correo:</span><span>juan@example.com</span></div>
+      <div class="row"><span class="label">Teléfono:</span><span>+51 987654321</span></div>
+
+      <div class="amount-box">
+        <div> <strong>Monto abonado a propietario</strong> </div>
+        <div class="amount">S/ 1,500.00</div>
+        <!-- <div style="font-size: 12px; color: #555;">(incluye comisión del 6%)</div> -->
+      </div>
+
+      <div style="text-align: center; margin-bottom: 2em;">
+          <a href="https://wepayly.com/p/${data.unique_hash}" class="button" target="_blank">Ver seguimiento →</a>
+      </div>
+      
+      <p class="message">
+        Accede a tu cuenta <a class="dashboard" href="https://wepayly.com/pagos" target="_blank"><strong>Payly</strong></a> para revisar los detalles del pago realizado.
+      </p>
+    </div>
+
+    <p style="text-align: center; margin-top: 30px;">¿Necesitas ayuda? Escríbenos <a href="mailto:soporte@wepayly.com">aquí</a>.</p>
+
+    <p class="footer">
+      Este es un mensaje automático. No respondas directamente a este correo.
+    </p>
+
+    <div class="social-icons">
+      <a href="#"><img src="https://cdn-icons-png.flaticon.com/512/174/174857.png" alt="LinkedIn" /></a>
+      <a href="#"><img src="https://cdn-icons-png.flaticon.com/512/145/145802.png" alt="Facebook" /></a>
+      <a href="#"><img src="https://cdn-icons-png.flaticon.com/512/732/732200.png" alt="Correo" /></a>
+      <a href="#"><img src="https://cdn-icons-png.flaticon.com/512/1384/1384060.png" alt="YouTube" /></a>
+      <a href="#"><img src="https://cdn-icons-png.flaticon.com/512/174/174855.png" alt="Instagram" /></a>
+    </div>
+
+    <div class="links">
+      <a href="#">Aviso de privacidad</a> | <a href="#">Términos de uso</a>
+    </div>
+
+    <p class="footer">Payly © 2025</p>
+  </div>
+</body>
+</html>
