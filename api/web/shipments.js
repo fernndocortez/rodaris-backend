@@ -44,7 +44,7 @@ exports.getTracking = async ctx => {
                 s.status_code as status_code,
                 UPPER(st.name) as current_status,
                 
-                DATE_FORMAT(s.created_at, '%d/%m/%Y') AS created_at
+                DATE_FORMAT(s.created_at, '%d/%m/%Y %H:%i') AS created_at
                 
             FROM tracking_logs s
             INNER JOIN statuses st
