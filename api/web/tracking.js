@@ -54,7 +54,8 @@ exports.getTracking = async (ctx) => {
             destinatario: item.nom_RZN_SOC_DEST,
             fechaTraslado: item.fec_INI_TRASLADO,
             direccionLlegada: (item.dir_LLEGADA) ? item.dir_LLEGADA.toUpperCase() : item.dir_LLEGADA,
-            direccionPartida: (item.dirPartida) ? item.dirPartida.toUpperCase() : item.dirPartida   
+            direccionPartida: (item.dirPartida) ? item.dirPartida.toUpperCase() : item.dirPartida,
+            category_id: item.txt_OBSERVACIONES?.trim() ? item.txt_OBSERVACIONES.trim().split(/\s+/)[0].toLowerCase() : 'otro'
             }
         : null;
         

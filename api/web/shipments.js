@@ -89,7 +89,7 @@ exports.getStats = async ctx => {
 
 exports.register = async ctx => {
 
-    let { guide, vehicle, receiver, transferDate, arrivalAddress, startAddress, estimatedDeliveryDate, driverId } = ctx.request.body;
+    let { guide, vehicle, receiver, transferDate, arrivalAddress, startAddress, estimatedDeliveryDate, driverId, categoryId } = ctx.request.body;
 
     if (!guide) {
         return ctx.body = response_.error('custom', 'Guia de remisión requerida');
@@ -112,18 +112,19 @@ exports.register = async ctx => {
             id,
             tracking_code,
             current_status,
-            vehicle, receiver, transferDate, arrivalAddress, startAddress, estimatedDeliveryDate, driverId
+            vehicle, receiver, transferDate, arrivalAddress, startAddress, estimatedDeliveryDate, driverId, category, created_at
         )
         VALUES(
             ?,
             ?,
             'created',
-            ?, ?, ?, ?, ?, ?, ?
+            ?, ?, ?, ?, ?, ?, ?, ?,
+            DATE_SUB(NOW(), INTERVAL 5 HOUR)
         )
     `,[
         shipmentId,
         guide,
-        vehicle, receiver, transferDate, arrivalAddress, startAddress, estimatedDeliveryDate, driverId
+        vehicle, receiver, transferDate, arrivalAddress, startAddress, estimatedDeliveryDate, driverId, categoryId
     ]);
 
     await pool_.rodaris.manual.insert(`
@@ -168,7 +169,7 @@ exports.changeStatus = async ctx => {
 
     await pool_.rodaris.manual.update(`
         UPDATE shipments
-        SET current_status = ?, updated_at = now()
+        SET current_status = ?, updated_at = DATE_SUB(NOW(), INTERVAL 5 HOUR)
         WHERE id = ?
     `,[
         status,
@@ -180,13 +181,15 @@ exports.changeStatus = async ctx => {
             shipment_id,
             status_code,
             observation,
-            user_id
+            user_id,
+            created_at
         )
         VALUES(
             ?,
             ?,
             ?,
-            ?
+            ?,
+            DATE_SUB(NOW(), INTERVAL 5 HOUR)
         )
     `,[
         uuid,
@@ -253,6 +256,7 @@ exports.getAll = async ctx => {
             UPPER(st.name) as current_status,
             s.vehicle,
             receiver,
+            category,
             transferDate,
             arrivalAddress,
             startAddress,
@@ -287,6 +291,7 @@ exports.getCurrents = async ctx => {
             receiver,
             transferDate,
             arrivalAddress,
+            category,
             startAddress,
             estimatedDeliveryDate,
             UPPER(u.full_name) as driver,
