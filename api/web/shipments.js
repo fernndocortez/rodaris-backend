@@ -114,6 +114,9 @@ async function findCoreShipment(raw) {
 }
 
 async function findGift(raw) {
+    const code = raw.toUpperCase();
+    // La web pública quita todo lo que no es número (RDX-NAV26-001 → 26001): también se busca por los dígitos de la guía.
+    const digits = /^\d{3,12}$/.test(raw) ? raw : '';
     const rows = await pool_.core.manual.get(`
         SELECT
             r.id, r.guide_code, r.status, r.fulfillment, r.company_name, r.option_title, r.variant,
@@ -124,8 +127,10 @@ async function findGift(raw) {
         FROM gift_recipients r
         INNER JOIN gift_campaigns c ON c.id = r.campaign_id
         WHERE r.guide_code = ?
+           OR (? <> '' AND REGEXP_REPLACE(r.guide_code, '[^0-9]', '') = ?)
+        ORDER BY (r.guide_code = ?) DESC, r.created_at DESC
         LIMIT 1
-    `, [raw.toUpperCase()]);
+    `, [code, digits, digits, code]);
     if (!rows.length) return null;
     const g = rows[0];
 
