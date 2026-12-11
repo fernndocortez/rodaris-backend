@@ -238,6 +238,15 @@ exports.getAll = async ctx => {
         FROM users
         ORDER BY full_name ASC
     `);
+    
+
+    // '1','created','Creado','1','2026-06-05 14:40:46','1'
+    // '2','confirmed','Rocojo Confirmado','1','2026-06-05 14:40:46','1'
+    // '3','in_transit','En tránsito','1','2026-06-05 14:40:46','1'
+    // '4','ending','En ruta final','1','2026-06-05 14:40:46','1'
+    // '5','delivered','Entregado','1','2026-06-05 14:40:46','1'
+    // '7','cancelled','Cancelado','1','2026-06-05 14:40:46','1'
+
 
     return ctx.body = response_.success(
         users,

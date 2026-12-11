@@ -39,10 +39,25 @@ const connect = async (poolDefinition) => {
 	}
 };
 
+const env = (k) => process.env[`LEGACY_${k}`] || process.env[k];
+
 connect(
 	[
+		// Esquema del sistema anterior (users, statuses, shipments con tracking_code, tracking_logs).
+		// Lo usan login, dashboard, registro y las guías antiguas. Si no hay LEGACY_DB_*, usa DB_*.
 		{
 			name: 'rodaris',
+			dbName: env('DB_NAME'),
+			user : env('DB_USER'),
+			pass : env('DB_PASSWORD'),
+			host : env('DB_HOST'),
+			port : env('DB_PORT'),
+			max  : process.env.DB_MAX_CON || 10,
+			min  : process.env.DB_MIN_CON || 1
+		},
+		// Plataforma actual (rodaris-app): envíos nuevos y campañas de regalo. Solo lectura desde aquí.
+		{
+			name: 'core',
 			dbName: process.env.DB_NAME,
 			user : process.env.DB_USER,
 			pass : process.env.DB_PASSWORD,
@@ -195,8 +210,10 @@ let assignObject = function (poolName) {
 }
 
 let rodaris = assignObject('rodaris')
+let core = assignObject('core')
 
 
 module.exports = {
-	rodaris: rodaris
+	rodaris: rodaris,
+	core: core
 };

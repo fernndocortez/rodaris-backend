@@ -7,12 +7,165 @@ const jwt              = require('jwt-simple');
 const _ = require("lodash");
 const moment = require("moment");
 
-exports.getTracking = async ctx => {
+/**
+ * Consulta pública de guías. Busca en este orden y responde siempre con el mismo formato:
+ *   1. Envíos de la plataforma actual (rodaris-app): código RD-…, guía MiFact (VM01-00005114) o solo el número.
+ *   2. Campañas de regalo (RDX-NAV26-001).
+ *   3. Guías del sistema anterior (tracking_code de 8 dígitos).
+ * De los envíos nuevos y los regalos solo se muestran ciudades y empresa: nunca direcciones, personas ni teléfonos.
+ */
 
-    let { tracking_code } = ctx.params;
+// Estados de la plataforma actual → código del sistema anterior (el que ya entiende la web) + nombre a mostrar.
+const CORE_STATUS = {
+    REGISTERED:                 ['created',    'Solicitud registrada'],
+    PICKUP_SCHEDULED:           ['confirmed',  'Recojo programado'],
+    ASSIGNED:                   ['confirmed',  'Unidad asignada'],
+    PICKED_UP:                  ['in_transit', 'Recojo realizado'],
+    IN_TRANSIT:                 ['in_transit', 'En tránsito'],
+    ARRIVED_DESTINATION:        ['in_transit', 'Llegó a destino'],
+    OUT_FOR_DELIVERY:           ['ending',     'En ruta de entrega'],
+    DELIVERED:                  ['delivered',  'Entregado'],
+    DELIVERED_WITH_OBSERVATION: ['delivered',  'Entregado con observación'],
+    DELIVERY_FAILED:            ['ending',     'Entrega no concretada'],
+    INCIDENT:                   ['in_transit', 'Incidencia en proceso'],
+    CARGO_AVAILABLE:            ['delivered',  'Cargo disponible'],
+    CANCELLED:                  ['cancelled',  'Cancelado'],
+};
 
-    tracking_code = tracking_code.toString().padStart(8, '0');
+// Fechas de la plataforma actual: guardadas en UTC, se muestran en hora de Lima.
+const LIMA = (col, fmt) => `DATE_FORMAT(CONVERT_TZ(${col}, '+00:00', '-05:00'), '${fmt}')`;
 
+/** Empresa (RUC 20…): nombre completo. Persona (DNI o RUC 10…): solo iniciales, los números son correlativos. */
+const publicReceiver = (name, doc) => {
+    if (!name) return null;
+    const n = String(name).trim().toUpperCase();
+    if (/^20\d{9}$/.test(String(doc || ''))) return n;
+    return n.split(/\s+/).filter(Boolean).map((w) => `${w[0]}.`).join(' ');
+};
+
+const coreStatus = (code) => {
+    const [status_code, name] = CORE_STATUS[code] || ['in_transit', code];
+    return { status_code, current_status: String(name).toUpperCase(), status_detail: code };
+};
+
+async function findCoreShipment(raw) {
+    const code = raw.toUpperCase();
+    const where = ['s.code = ?'];
+    const params = [code];
+
+    // Guía MiFact: SERIE-NUMERO (VM01-5114 o VM01-00005114)
+    const gre = code.match(/^([A-Z0-9]{3,8})-(\d{1,12})$/);
+    if (gre) {
+        where.push('(s.gre_series = ? AND s.gre_number IN (?, ?))');
+        params.push(gre[1], gre[2].padStart(8, '0'), gre[2].replace(/^0+/, '') || gre[2]);
+    }
+    // Solo el número de guía (como en el sistema anterior)
+    if (/^\d{1,12}$/.test(code)) {
+        where.push('s.gre_number IN (?, ?)');
+        params.push(code.padStart(8, '0'), code.replace(/^0+/, '') || code);
+    }
+
+    const rows = await pool_.core.manual.get(`
+        SELECT
+            s.id, s.code, s.gre_series, s.gre_number, s.status,
+            v.plate AS vehicle,
+            COALESCE(s.receiver_company, c.trade_name, c.business_name) AS receiver,
+            CASE WHEN s.receiver_company IS NULL THEN c.ruc ELSE s.receiver_ruc END AS receiver_doc,
+            s.origin_city, s.destination_city,
+            ${LIMA('COALESCE(s.picked_up_at, s.pickup_scheduled_at, s.requested_at)', '%d/%m/%Y')} AS transferDate,
+            ${LIMA('s.estimated_delivery_at', '%d/%m/%Y')} AS estimatedDeliveryDate,
+            ${LIMA('s.delivered_at', '%d/%m/%Y %H:%i')} AS deliveredAt,
+            ${LIMA('COALESCE(s.status_changed_at, s.updated_at)', '%d/%m/%Y %H:%i')} AS updated_at
+        FROM shipments s
+        LEFT JOIN vehicles v ON v.id = s.vehicle_id
+        LEFT JOIN companies c ON c.id = s.company_id
+        WHERE ${where.join(' OR ')}
+        ORDER BY (s.code = ?) DESC, s.created_at DESC
+        LIMIT 1
+    `, [...params, code]);
+    if (!rows.length) return null;
+    const s = rows[0];
+
+    const events = await pool_.core.manual.get(`
+        SELECT id, to_status, ${LIMA('created_at', '%d/%m/%Y %H:%i')} AS created_at
+        FROM shipment_events
+        WHERE shipment_id = ? AND to_status IS NOT NULL AND type IN ('CREATED', 'STATUS', 'SCHEDULE', 'ASSIGNMENT', 'OVERRIDE')
+        ORDER BY created_at ASC, id ASC
+    `, [s.id]);
+
+    return {
+        id: s.id,
+        source: 'shipment',
+        tracking_code: s.code,
+        gre: s.gre_series && s.gre_number ? `${s.gre_series}-${s.gre_number}` : null,
+        ...coreStatus(s.status),
+        vehicle: s.vehicle || null,
+        receiver: publicReceiver(s.receiver, s.receiver_doc),
+        transferDate: s.transferDate,
+        arrivalAddress: s.destination_city ? String(s.destination_city).toUpperCase() : null,
+        startAddress: s.origin_city ? String(s.origin_city).toUpperCase() : null,
+        estimatedDeliveryDate: s.estimatedDeliveryDate,
+        deliveredAt: s.deliveredAt,
+        driver: null,
+        reason: null,
+        updated_at: s.updated_at,
+        logs: events.map((e) => ({ id: e.id, created_at: e.created_at, ...coreStatus(e.to_status) })),
+    };
+}
+
+async function findGift(raw) {
+    const rows = await pool_.core.manual.get(`
+        SELECT
+            r.id, r.guide_code, r.status, r.fulfillment, r.company_name, r.option_title, r.variant,
+            r.delivery_day, r.delivery_hour, c.name AS campaign,
+            ${LIMA('r.created_at', '%d/%m/%Y %H:%i')} AS createdAt,
+            ${LIMA('r.responded_at', '%d/%m/%Y %H:%i')} AS respondedAt,
+            ${LIMA('r.updated_at', '%d/%m/%Y %H:%i')} AS updated_at
+        FROM gift_recipients r
+        INNER JOIN gift_campaigns c ON c.id = r.campaign_id
+        WHERE r.guide_code = ?
+        LIMIT 1
+    `, [raw.toUpperCase()]);
+    if (!rows.length) return null;
+    const g = rows[0];
+
+    const st = (status_code, name, detail) => ({ status_code, current_status: name.toUpperCase(), status_detail: detail });
+    const status =
+        g.status === 'DECLINED' ? st('cancelled', 'No desea regalo', 'DECLINED')
+        : g.status !== 'CHOSEN' ? st('created', 'Regalo por elegir', g.status)
+        : g.fulfillment === 'DELIVERED' ? st('delivered', 'Entregado', 'DELIVERED')
+        : g.fulfillment === 'PREPARING' ? st('in_transit', 'En preparación', 'PREPARING')
+        : st('confirmed', 'Regalo elegido', 'CHOSEN');
+
+    const logs = [{ id: 1, created_at: g.createdAt, ...st('created', 'Regalo en camino', 'CREATED') }];
+    if (g.status === 'DECLINED') logs.push({ id: 2, created_at: g.respondedAt, ...status });
+    if (g.status === 'CHOSEN') {
+        logs.push({ id: 2, created_at: g.respondedAt, ...st('confirmed', 'Regalo elegido', 'CHOSEN') });
+        if (g.fulfillment !== 'PENDING') logs.push({ id: 3, created_at: g.updated_at, ...status });
+    }
+
+    return {
+        id: g.id,
+        source: 'gift',
+        tracking_code: g.guide_code,
+        campaign: g.campaign,
+        gift: g.status === 'CHOSEN' ? [g.option_title, g.variant].filter(Boolean).join(' · ') : null,
+        ...status,
+        vehicle: null,
+        receiver: g.company_name ? String(g.company_name).toUpperCase() : null,
+        transferDate: null,
+        arrivalAddress: null,
+        startAddress: 'RODARIS · LIMA',
+        estimatedDeliveryDate: g.delivery_day ? [g.delivery_day, g.delivery_hour].filter(Boolean).join(', ') : null,
+        driver: null,
+        reason: null,
+        updated_at: g.updated_at,
+        logs,
+    };
+}
+
+async function findLegacy(raw) {
+    const tracking_code = raw.padStart(8, '0');
     const rows = await pool_.rodaris.manual.get(`
             SELECT
             s.id,
@@ -35,31 +188,41 @@ exports.getTracking = async ctx => {
             ON u.id = s.driverId
         WHERE tracking_code = ?
         `, [tracking_code]);
+    if (!rows.length) return null;
 
-    if (rows.length) {
+    const rowsLogs = await pool_.rodaris.manual.get(`
+            SELECT
+            s.id,
+            s.status_code as status_code,
+            UPPER(st.name) as current_status,
+            DATE_FORMAT(s.created_at, '%d/%m/%Y %H:%i') AS created_at
+        FROM tracking_logs s
+        INNER JOIN statuses st
+        ON st.code = s.status_code
+        WHERE shipment_id = ?
+        `, [rows[0].id]);
 
-        const rowsLogs = await pool_.rodaris.manual.get(`
-                SELECT
-                s.id,
-                s.status_code as status_code,
-                UPPER(st.name) as current_status,
-                
-                DATE_FORMAT(s.created_at, '%d/%m/%Y %H:%i') AS created_at
-                
-            FROM tracking_logs s
-            INNER JOIN statuses st
-            ON st.code = s.status_code
-            WHERE shipment_id = ?
-            `, [rows[0].id]);
+    return { ...rows[0], source: 'legacy', logs: rowsLogs };
+}
 
-        return ctx.body = response_.success(
-            {...rows[0], logs : rowsLogs},
-            'OK'
-        );
-        
-    } else {
+exports.getTracking = async ctx => {
+
+    const raw = String(ctx.params.tracking_code || '').trim();
+    if (!raw || raw.length > 45) {
         return ctx.body = response_.error('custom', 'No se encontraron datos');
     }
+
+    // Si una base no responde, se sigue buscando en las otras.
+    const tryFind = async (fn, label) => {
+        try { return await fn(raw); } catch (e) { console.error(`consulta-guia [${label}]`, e.message); return null; }
+    };
+
+    const data = await tryFind(findCoreShipment, 'envíos')
+        || await tryFind(findGift, 'regalos')
+        || await tryFind(findLegacy, 'antiguas');
+
+    if (data) return ctx.body = response_.success(data, 'OK');
+    return ctx.body = response_.error('custom', 'No se encontraron datos');
 
 }
 
